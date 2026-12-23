@@ -85,6 +85,12 @@ div.card[data-t]:hover{border-color:var(--accent)}
 .grip:hover,.grip:focus-visible{background:rgba(14,165,233,.2);outline:none}
 .ord.drag{opacity:.92;box-shadow:0 12px 30px rgba(15,23,42,.28);transform:scale(1.015);position:relative;z-index:5;transition:none}
 .ord.drag .grip{cursor:grabbing}
+.dragging{user-select:none;-webkit-user-select:none}
+.dragging .ord .row,.dragging .ord .meta,.dragging .ord .sw,.dragging .ord .chip{display:none}
+.dragging .ord{padding-top:8px;padding-bottom:8px;margin-bottom:6px}
+.dragging .ord .ordhead{align-items:center}
+.dragging .ord b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dragging .ord.drag{outline:2px solid #0ea5e9}
 .sw{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
 .sw input{position:absolute;opacity:0;width:1px;height:1px}
 .sw i{width:38px;height:22px;border-radius:999px;background:#b8c4d8;position:relative;transition:background .2s;flex:none}
@@ -563,10 +569,10 @@ function openPanel(fn,wide){focus=null;applyFocus();if(picked){picked=null;draw(
 function closePanel(){panelFn=null;panel.style.display="none";focus=null;applyFocus();if(picked){picked=null;draw()}}
 function renderPanel(){
  if(!panelFn)return;
- panel.innerHTML='<button class="close" aria-label="ปิด">✕</button>';
+ const st=panel.scrollTop;panel.innerHTML='<button class="close" aria-label="ปิด">✕</button>';
  const box=document.createElement("div");panel.appendChild(box);
  panel.firstChild.onclick=closePanel;
- if(panelFn(box)===false)closePanel();
+ if(panelFn(box)===false)closePanel();else panel.scrollTop=st;
 }
 const on=(box,sel,fn)=>box.querySelectorAll(sel).forEach(el=>el.onclick=()=>fn(el));
 
@@ -596,23 +602,24 @@ function openMember(id){
   on(box,"#addc",()=>openCommitteeForm(null,id));
   on(box,"#impc",()=>openImport(id));
   box.querySelectorAll("[data-doc^=\"idb:\"]").forEach(a=>a.onclick=e=>{e.preventDefault();openDoc(a.dataset.doc)});
-  const saveOrder=async ids=>{for(const [k,cid] of ids.entries()){const c=S.committees.find(x=>x.id===cid);if(c&&c.ord!==k)await run(store.saveCommittee({...c,ord:k}))}};
+  const saveOrder=ids=>Promise.all(ids.map((cid,k)=>{const c=S.committees.find(x=>x.id===cid);return c&&c.ord!==k?run(store.saveCommittee({...c,ord:k})):null}));
   const scroller=(()=>{let e=box;while(e&&e!==document.body){if(e.scrollHeight>e.clientHeight+4&&/auto|scroll/.test(getComputedStyle(e).overflowY))return e;e=e.parentElement}return null})();
   box.querySelectorAll("[data-g]").forEach(g=>{
    const card=g.closest(".ord"),cards=()=>[...box.querySelectorAll(".ord[data-oc]")];
-   g.onpointerdown=e=>{if(e.button>0)return;e.preventDefault();g.setPointerCapture(e.pointerId);card.classList.add("drag");let moved=false;
+   g.onpointerdown=e=>{if(e.button>0)return;e.preventDefault();g.setPointerCapture(e.pointerId);const t0=card.getBoundingClientRect().top;box.classList.add("dragging");card.classList.add("drag");panel.scrollTop+=card.getBoundingClientRect().top-t0;let moved=false;
     const mv=ev=>{moved=true;const y=ev.clientY;
      if(scroller){const r=scroller.getBoundingClientRect();if(y<r.top+50)scroller.scrollTop-=14;else if(y>r.bottom-50)scroller.scrollTop+=14}
      for(const o of cards()){if(o===card)continue;const r=o.getBoundingClientRect();
       if(y>r.top&&y<r.bottom){const all=cards(),others=all.filter(x=>x!==card),oi=others.indexOf(o),at=y<r.top+r.height/2?oi:oi+1,cur=all.indexOf(card);
        if(at!==cur){others.slice(0,at).forEach(x=>card.before(x));others.slice(at).reverse().forEach(x=>card.after(x))}break}}};
     const up=async()=>{g.removeEventListener("pointermove",mv);g.removeEventListener("pointerup",up);g.removeEventListener("pointercancel",up);card.classList.remove("drag");
+     const t1=card.getBoundingClientRect().top;box.classList.remove("dragging");panel.scrollTop+=card.getBoundingClientRect().top-t1;
      if(!moved)return;const ids=cards().map(o=>o.dataset.oc),old=S.committees.filter(c=>c.memberId===id).sort(cmCmp).map(c=>c.id);
-     if(ids.join()!==old.join()){await saveOrder(ids);toast("จัดลำดับแล้ว")}openMember(id)};
+     if(ids.join()!==old.join()){await saveOrder(ids);toast("จัดลำดับแล้ว")}};
     g.addEventListener("pointermove",mv);g.addEventListener("pointerup",up);g.addEventListener("pointercancel",up)};
    g.onkeydown=async e=>{if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;e.preventDefault();
     const ids=cards().map(o=>o.dataset.oc),i=ids.indexOf(g.dataset.g),j=i+(e.key==="ArrowUp"?-1:1);if(j<0||j>=ids.length)return;
-    [ids[i],ids[j]]=[ids[j],ids[i]];await saveOrder(ids);openMember(id);setTimeout(()=>box.querySelector(`[data-g="${g.dataset.g}"]`)?.focus(),50)};
+    [ids[i],ids[j]]=[ids[j],ids[i]];const st=panel.scrollTop;await saveOrder(ids);openMember(id);panel.scrollTop=st;setTimeout(()=>box.querySelector(`[data-g="${g.dataset.g}"]`)?.focus(),50)};
   });
   on(box,"[data-ec]",el=>openCommitteeForm(el.dataset.ec,id));
   on(box,"[data-dc]",el=>{const c=S.committees.find(x=>x.id===el.dataset.dc);if(c&&confirm("ลบ \""+c.title+"\" ออกจากรายการของ "+names([id])+"?"))run(store.deleteCommittee(c.id).then(()=>releaseDoc(c.url,[c.id])),"ลบแล้ว")});
