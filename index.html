@@ -120,8 +120,8 @@ summary{cursor:pointer;font-weight:600}
 
 <script type="module">
 /* ====== ตั้งค่า: ใส่ค่าจาก Firebase Console (ปล่อยว่าง = โหมดทดสอบในเครื่อง) ====== */
-const FIREBASE_CONFIG = {apiKey:"AIzaSyDe_bcI8qvlWwl3lin_UBbwhCtyaDdPJGc", authDomain:"academic-duty.firebaseapp.com", projectId:"academic-duty", appId:"1:245069874889:web:93b9c71f80b43f8bf9af18"};
-const HEAD_EMAIL = "suttipong.p@psu.ac.th";   // Gmail จริงของหัวหน้ากลุ่ม (ตัวพิมพ์เล็ก) ต้องตรงกับใน firestore.rules
+const FIREBASE_CONFIG = { apiKey:"", authDomain:"", projectId:"", storageBucket:"", appId:"" };
+const HEAD_EMAIL = "head@example.com";   // Gmail จริงของหัวหน้ากลุ่ม (ตัวพิมพ์เล็ก) ต้องตรงกับใน firestore.rules
 const HEAD_ID = "m1";
 
 /* ====== ข้อมูลเริ่มต้น ====== */
@@ -233,7 +233,7 @@ function localStore(){
 async function firebaseStore(){
  const base="https://www.gstatic.com/firebasejs/10.12.2/firebase-";
  const [A,Au,F,St]=await Promise.all(["app","auth","firestore","storage"].map(n=>import(base+n+".js")));
- const app=A.initializeApp(FIREBASE_CONFIG), auth=Au.getAuth(app), db=F.getFirestore(app), storage=St.getStorage(app);
+ const app=A.initializeApp(FIREBASE_CONFIG), auth=Au.getAuth(app), db=F.getFirestore(app), BKT=FIREBASE_CONFIG.storageBucket||(FIREBASE_CONFIG.projectId?FIREBASE_CONFIG.projectId+".firebasestorage.app":""), storage=BKT?St.getStorage(app,"gs://"+BKT):St.getStorage(app);
  const ref=(c,id)=>F.doc(db,c,id), rows=s=>s.docs.map(d=>d.data());
  const fail=e=>toast("Firebase: "+e.code);
  let subs=[], seeded=false;
