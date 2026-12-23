@@ -75,6 +75,17 @@ label.pick:hover{background:#4f5bd50f}
 .picks{border:1px solid var(--line);border-radius:14px;padding:4px;max-height:220px;overflow:auto;background:#fff}
 .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;font-size:14.5px;overflow-wrap:anywhere}
 div.card[data-t]:hover{border-color:var(--accent)}
+.chip{display:inline-block;background:var(--accent);color:#fff;border-radius:999px;padding:3px 11px;font-size:12.5px;font-weight:600}
+.chip.soft{background:#1c62ad1a;color:var(--ink)}
+.ord .meta{margin:8px 0 10px;display:grid;gap:2px}
+.ord.off{opacity:.62;background:#f3f6fb}
+.ordhead{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.sw{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:12.5px;font-weight:600;cursor:pointer;flex:none}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.sw i{width:38px;height:22px;border-radius:999px;background:#b8c4d8;position:relative;transition:background .2s;flex:none}
+.sw i::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:transform .2s}
+.sw input:checked+i{background:#25a56a}.sw input:checked+i::after{transform:translateX(16px)}
+.sw input:focus-visible+i{outline:3px solid #1c62ad66;outline-offset:2px}.sw input:disabled+i{opacity:.5}
 .hero{margin:-20px -20px 12px;padding:26px 20px 16px;text-align:center;border-radius:22px 22px 0 0}
 .hero h2{margin:0}
 .av{width:104px;height:104px;border-radius:50%;object-fit:cover;display:flex;align-items:center;justify-content:center;font-size:40px;margin:0 auto 10px;border:5px solid #fff;box-shadow:0 8px 24px #2b357830}
@@ -101,7 +112,7 @@ summary{cursor:pointer;font-weight:600}
 <svg id="svg" aria-label="แผนภาพงานการศึกษา"><g id="world"></g></svg>
 <div class="float" id="search"><input id="q" type="search" placeholder="🔍 ค้นหาชื่อคนหรืองาน" autocomplete="off"><div id="results"></div></div>
 <div class="float" id="user"></div>
-<div class="float" id="zoom"><button data-z="1.25" aria-label="ซูมเข้า">＋</button><button data-z="0.8" aria-label="ซูมออก">－</button><button id="fit">ดูทั้งหมด</button></div>
+<div class="float" id="zoom"><button data-z="1.25" aria-label="ซูมเข้า">＋</button><button data-z="0.8" aria-label="ซูมออก">－</button><button id="fit">ดูทั้งหมด</button><button id="xls" title="ส่งออกข้อมูลคณะกรรมการ/คณะทำงานของทุกคนเป็นไฟล์ Excel">⬇ Excel</button></div>
 <div class="float" id="panel"></div>
 <div class="float" id="choose" style="display:none;padding:10px;width:250px;z-index:8"></div>
 <div id="crop" role="dialog" aria-label="ปรับรูปโปรไฟล์"><div class="float"><h2>ปรับรูปโปรไฟล์</h2><small>ลากเพื่อเลื่อน เลื่อนแถบหรือใช้สองนิ้วเพื่อซูม</small><canvas width="560" height="560"></canvas><input type="range" min="1" max="4" step="0.01" value="1" aria-label="ซูมรูป"><div class="row"><button class="pri" data-ok>ใช้รูปนี้</button><button data-no>ยกเลิก</button></div></div></div>
@@ -109,7 +120,7 @@ summary{cursor:pointer;font-weight:600}
 
 <script type="module">
 /* ====== ตั้งค่า: ใส่ค่าจาก Firebase Console (ปล่อยว่าง = โหมดทดสอบในเครื่อง) ====== */
-const FIREBASE_CONFIG = { apiKey:"AIzaSyDe_bcI8qvlWwl3lin_UBbwhCtyaDdPJGc", authDomain:"academic-duty.firebaseapp.com", projectId:"academic-duty", appId:"1:245069874889:web:93b9c71f80b43f8bf9af18" };
+const FIREBASE_CONFIG = {apiKey:"AIzaSyDe_bcI8qvlWwl3lin_UBbwhCtyaDdPJGc", authDomain:"academic-duty.firebaseapp.com", projectId:"academic-duty", appId:"1:245069874889:web:93b9c71f80b43f8bf9af18"};
 const HEAD_EMAIL = "suttipong.p@psu.ac.th";   // Gmail จริงของหัวหน้ากลุ่ม (ตัวพิมพ์เล็ก) ต้องตรงกับใน firestore.rules
 const HEAD_ID = "m1";
 
@@ -129,8 +140,33 @@ const seedTasks = [["m1","งานพัฒนานักศึกษาแล
  .map(([o,title],i)=>({id:"t"+(i+1),title,desc:"",url:"",owners:[o]}));
 const seedAccess = seedMembers.map((m,i)=>({email:i?`member${i+1}@example.com`:HEAD_EMAIL,memberId:m.id,enabled:true}));
 
+/* ====== คำสั่งแต่งตั้งคณะกรรมการ/คณะทำงาน (อ่านจากคำสั่งคณะ ข้อมูล ณ 22 ธ.ค. 2569) ======
+   no=เลขที่คำสั่ง  from=มีผลตั้งแต่  until=วันสิ้นสุด (null=คำสั่งไม่ระบุ)  roles={รหัสบุคลากร:[[ฝ่าย|null, ตำแหน่ง],...]}
+   เพิ่มคำสั่งใหม่: ใส่ไฟล์ PDF ไว้ในโฟลเดอร์ docs แล้วเพิ่มรายการในนี้ */
+const ORDERS=[
+ {no:"102/2569",title:"คณะกรรมการรับนักศึกษาโควตาเครือข่ายความร่วมมือทางวิชาการและโรงเรียนในเครือข่าย ปีการศึกษา 2570 (รอบที่ 1/2)",from:"2026-12-03",issued:"2026-12-17",roles:{m1:[["ฝ่ายดำเนินการ","กรรมการ"]],m3:[["ฝ่ายดำเนินการ","กรรมการ"]],m2:[["ฝ่ายดำเนินการ","กรรมการและเลขานุการ"]]}},
+ {no:"098/2569",title:"คณะกรรมการบริการวิชาการ",from:"2026-12-04",issued:"2026-12-04",roles:{m1:[[null,"กรรมการ"]],m7:[[null,"กรรมการและเลขานุการ"]]}},
+ {no:"087/2569",title:"คณะทำงานทุนการศึกษา",from:"2026-10-30",issued:"2026-11-02",roles:{m1:[[null,"คณะทำงานและเลขานุการ"]]}},
+ {no:"085/2569",title:"คณะกรรมการดำเนินการสหกิจศึกษา",from:"2026-10-22",issued:"2026-10-22",roles:{m4:[[null,"เลขานุการ"]]}},
+ {no:"083/2569",title:"คณะกรรมการรับนักศึกษาโดยวิธีพิเศษ กลุ่มโครงการ Portfolio กลุ่มเป้าหมาย ปีการศึกษา 2570 (รอบที่ 1/1)",from:"2026-10-01",issued:"2026-10-16",roles:{m1:[["ฝ่ายดำเนินการ","กรรมการ"]],m3:[["ฝ่ายดำเนินการ","กรรมการ"]],m4:[["ฝ่ายดำเนินการ","กรรมการ"]],m6:[["ฝ่ายดำเนินการ","กรรมการ"]],m7:[["ฝ่ายดำเนินการ","กรรมการ"]],m2:[["ฝ่ายดำเนินการ","กรรมการและเลขานุการ"]]}},
+ {no:"081/2569",title:"คณะทำงานบริหารศูนย์พักพิงและช่วยเหลือบุคลากรผู้ประสบอุทกภัย",from:"2026-10-01",until:"จนกว่าภารกิจเสร็จสิ้น",issued:"2026-10-16",roles:{m6:[[null,"คณะทำงานและเลขานุการ"]]}},
+ {no:"064/2569",title:"คณะกรรมการตรวจสอบพัสดุประจำปีงบประมาณ พ.ศ. 2569",from:"2026-09-28",issued:"2026-09-28",roles:{m2:[[null,"กรรมการ"]],m3:[[null,"กรรมการ"]],m1:[[null,"กรรมการ"]],m6:[[null,"กรรมการ"]]}},
+ {no:"053/2569",title:"คณะทำงานกิจกรรมงานวันเกษียณอายุราชการ “30 ปีแห่งความผูกพันร่วมจารึกวันเกียรติยศ ผศ.ดร.น.สพ.ศิริวัฒน์ วาสิกศิริ”",from:"2026-08-20",issued:"2026-09-02",roles:{m3:[[null,"คณะทำงาน"]],m2:[[null,"คณะทำงาน"]],m6:[[null,"คณะทำงาน"]],m4:[[null,"คณะทำงาน"]],m7:[[null,"คณะทำงาน"]],m1:[[null,"คณะทำงาน"]]}},
+ {no:"044/2569",title:"คณะกรรมการดำเนินงานพิธีพระราชทานปริญญาบัตร คณะสัตวแพทยศาสตร์ ประจำปีการศึกษา 2568",from:"2026-07-22",issued:"2026-07-22",roles:{m1:[["ฝ่ายอำนวยการ","กรรมการและเลขานุการ"],["ฝ่ายอาคารสถานที่","กรรมการและผู้ช่วยเลขานุการ"]],m2:[["ฝ่ายอำนวยการ","กรรมการและผู้ช่วยเลขานุการ"]],m3:[["ฝ่ายอำนวยการ","กรรมการ"],["ฝ่ายฝึกซ้อมบัณฑิตและพิธีการ","กรรมการและเลขานุการ"]],m4:[["ฝ่ายอำนวยการ","กรรมการ"],["ฝ่ายฝึกซ้อมบัณฑิตและพิธีการ","กรรมการและผู้ช่วยเลขานุการ"]],m5:[["ฝ่ายอาคารสถานที่","กรรมการและเลขานุการ"]],m6:[["ฝ่ายฝึกซ้อมบัณฑิตและพิธีการ","กรรมการ"]]}},
+ {no:"040/2569",title:"คณะกรรมการทำลายหนังสือราชการ ประจำปี 2569",from:"2026-07-16",issued:"2026-07-16",roles:{m2:[[null,"กรรมการ"]],m6:[[null,"เลขานุการ"]]}},
+ {no:"007/2569",title:"คณะกรรมการรับนักศึกษาโควตาเครือข่ายความร่วมมือทางวิชาการและโรงเรียนในเครือข่าย ปีการศึกษา 2569 (รอบที่ 1/2)",from:"2026-02-04",issued:"2026-02-18",roles:{m1:[["ฝ่ายดำเนินการ","กรรมการ"]],m3:[["ฝ่ายดำเนินการ","กรรมการ"]],m4:[["ฝ่ายดำเนินการ","กรรมการ"]],m2:[["ฝ่ายดำเนินการ","กรรมการและเลขานุการ"]]}},
+ {no:"004/2569",title:"คณะทำงานขับเคลื่อนงานวิจัยและนวัตกรรม คณะสัตวแพทยศาสตร์",from:"2026-02-03",issued:"2026-02-03",roles:{m6:[[null,"เลขานุการ"]]}},
+ {no:"001/2569",title:"คณะทำงานขับเคลื่อนสวัสดิการบุคลากร คณะสัตวแพทยศาสตร์",from:"2026-01-05",issued:"2026-01-05",roles:{m1:[[null,"คณะทำงาน"]]}},
+ {no:"108/2568",title:"คณะทำงานสื่อสารองค์กรและงานประชาสัมพันธ์ คณะสัตวแพทยศาสตร์",from:"2025-12-09",issued:"2025-12-18",roles:{m1:[[null,"กรรมการ"]],m6:[[null,"กรรมการ"]]}},
+ {no:"040/2568",title:"คณะกรรมการรับนักศึกษาโดยวิธีพิเศษ หลักสูตรสัตวแพทยศาสตรบัณฑิต ปีการศึกษา 2568 (รอบที่ 4/2)",from:"2025-06-05",issued:"2025-06-18",roles:{m1:[["ฝ่ายดำเนินการ","กรรมการ"]],m3:[["ฝ่ายดำเนินการ","กรรมการ"]],m2:[["ฝ่ายดำเนินการ","กรรมการและเลขานุการ"]]}}
+].map(o=>({...o,file:"docs/"+o.no.replace("/","-")+".pdf"}));
+const thDate=iso=>new Date(iso+"T00:00:00").toLocaleDateString("th-TH",{day:"numeric",month:"short",year:"numeric"});
+const seedCommittees=()=>ORDERS.flatMap(o=>Object.entries(o.roles).flatMap(([mid,rs])=>rs.map(([sec,role],k)=>({id:`c-${o.no.replace("/","-")}-${mid}-${k}`,memberId:mid,title:o.title,no:o.no,section:sec||"",role,issued:o.issued,from:o.from,until:o.until||"",active:true,url:o.file}))));
+const safeDoc=u=>/^(https?:\/\/\S+|docs\/[\w.-]+\.pdf|idb:[\w-]+)$/i.test(u||"")?u:"";
+const MAXPDF=10*1024*1024;
+
 /* ====== สถานะ ====== */
-let S={members:seedMembers,tasks:seedTasks,access:[],requests:[]};
+let S={members:seedMembers,tasks:seedTasks,access:[],requests:[],committees:seedCommittees()};
 let me=null, userEmail="", editMode=false, view=null, panelFn=null, store;
 const $=s=>document.querySelector(s), svg=$("#svg"), world=$("#world"), panel=$("#panel");
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -154,10 +190,20 @@ function without(id){
  return {tasks,requests};
 }
 
+/* ====== เก็บไฟล์ PDF ในโหมดทดสอบ (IndexedDB ของเบราว์เซอร์นี้) ====== */
+const idb=(mode,fn)=>new Promise((ok,no)=>{const q=indexedDB.open("eduteam-docs",1);q.onupgradeneeded=()=>q.result.createObjectStore("f");
+ q.onerror=()=>no(q.error);q.onsuccess=()=>{const t=q.result.transaction("f",mode),r=fn(t.objectStore("f"));t.oncomplete=()=>ok(r.result);t.onerror=()=>no(t.error)}});
+async function openDoc(url){ // เปิดเอกสารในแท็บใหม่ (ไฟล์ idb: ต้องดึงจากเบราว์เซอร์ก่อน)
+ if(!url.startsWith("idb:"))return window.open(url,"_blank","noopener");
+ const w=window.open("","_blank");
+ try{const blob=await idb("readonly",st=>st.get(url.slice(4)));if(!blob)throw 0;w.location=URL.createObjectURL(blob)}
+ catch{w?.close();toast("ไม่พบไฟล์ในเบราว์เซอร์นี้ (โหมดทดสอบเก็บไฟล์ในเครื่องเดียว)")}
+}
+
 /* ====== ที่เก็บข้อมูล: Local ====== */
 function localStore(){
  const KEY="eduteam-v1";
- const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));if(d?.members)S=d;else S.access=seedAccess}catch{S.access=seedAccess}};
+ const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));if(d?.members){S=d;S.committees??=seedCommittees()}else S.access=seedAccess}catch{S.access=seedAccess}};
  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{toast("บันทึกลงเบราว์เซอร์ไม่ได้ (พื้นที่เต็มหรือถูกปิด)")}refresh()};
  addEventListener("storage",e=>{if(e.key===KEY){load();identify();refresh()}});
  load();
@@ -170,26 +216,36 @@ function localStore(){
    if(ok){const i=S.tasks.findIndex(t=>t.id===r.taskId);
     if(r.type==="delete"){if(i>=0)S.tasks.splice(i,1)}else if(i>=0)S.tasks[i]=r.after;else S.tasks.push(r.after)}
    save()},
-  async removeMember(id){const {tasks,requests}=without(id);
+  async uploadDoc(file,memberId,cid){const id="d"+uid();await idb("readwrite",st=>st.put(file,id));return "idb:"+id},
+  async removeDoc(url){if(url?.startsWith("idb:"))await idb("readwrite",st=>st.delete(url.slice(4))).catch(()=>{})},
+  async saveCommittee(c){const i=S.committees.findIndex(x=>x.id===c.id);if(i>=0)S.committees[i]=c;else S.committees.push(c);save()},
+  async deleteCommittee(id){S.committees=S.committees.filter(c=>c.id!==id);save()},
+  async removeMember(id){const {tasks,requests}=without(id);S.committees=S.committees.filter(c=>c.memberId!==id);
    S.members=S.members.filter(m=>m.id!==id);S.access=S.access.filter(a=>a.memberId!==id);
    S.tasks=S.tasks.map(t=>tasks.find(x=>x.id===t.id)||t);requests.forEach(r=>r.status="rejected");save()},
   async saveMember(m,emails,enabled){S.members=S.members.some(x=>x.id===m.id)?S.members.map(x=>x.id===m.id?m:x):[...S.members,m];
    S.access=S.access.filter(a=>a.memberId!==m.id&&!emails.includes(a.email)).concat(emails.map(email=>({email,memberId:m.id,enabled})));save()},
-  async importAll(d){S.members=d.members;S.tasks=d.tasks;if(d.access)S.access=d.access;S.requests=[];save()}
+  async importAll(d){S.members=d.members;S.tasks=d.tasks;if(d.access)S.access=d.access;if(d.committees)S.committees=d.committees;S.requests=[];save()}
  };
 }
 
 /* ====== ที่เก็บข้อมูล: Firebase ====== */
 async function firebaseStore(){
  const base="https://www.gstatic.com/firebasejs/10.12.2/firebase-";
- const [A,Au,F]=await Promise.all(["app","auth","firestore"].map(n=>import(base+n+".js")));
- const app=A.initializeApp(FIREBASE_CONFIG), auth=Au.getAuth(app), db=F.getFirestore(app);
+ const [A,Au,F,St]=await Promise.all(["app","auth","firestore","storage"].map(n=>import(base+n+".js")));
+ const app=A.initializeApp(FIREBASE_CONFIG), auth=Au.getAuth(app), db=F.getFirestore(app), storage=St.getStorage(app);
  const ref=(c,id)=>F.doc(db,c,id), rows=s=>s.docs.map(d=>d.data());
  const fail=e=>toast("Firebase: "+e.code);
  let subs=[], seeded=false;
  let live=null;
  F.onSnapshot(F.collection(db,"members"),s=>{if(!s.empty){seeded=true;S.members=rows(s).sort((a,b)=>a.id.localeCompare(b.id));if(live)S.tasks=live;refresh()}},fail);
  F.onSnapshot(F.collection(db,"tasks"),s=>{live=rows(s);if(seeded||live.length){S.tasks=live;refresh()}},fail);
+ F.onSnapshot(F.collection(db,"committees"),s=>{S.committees=rows(s);refresh()},fail);
+ async function seedCommitteesOnce(){ // หัวหน้าล็อกอินครั้งแรก: ใส่ข้อมูลจากคำสั่งคณะเพียงครั้งเดียว
+  if((await F.getDoc(ref("meta","committees"))).exists())return;
+  for(let i=0,all=seedCommittees();i<all.length;i+=400){const b=F.writeBatch(db);all.slice(i,i+400).forEach(c=>b.set(ref("committees",c.id),c));await b.commit()}
+  await F.setDoc(ref("meta","committees"),{seeded:Date.now()});
+ }
  async function seed(){
   const b=F.writeBatch(db);
   seedMembers.forEach(m=>b.set(ref("members",m.id),m));
@@ -203,6 +259,7 @@ async function firebaseStore(){
    if(userEmail===HEAD_EMAIL){
     me=HEAD_ID;
     if((await F.getDocs(F.collection(db,"members"))).empty)await seed();
+    await seedCommitteesOnce();
     subs.push(F.onSnapshot(F.collection(db,"requests"),s=>{S.requests=rows(s);refresh()},fail),
               F.onSnapshot(F.collection(db,"access"),s=>{S.access=rows(s);refresh()},fail));
    }else if(u){
@@ -227,8 +284,13 @@ async function firebaseStore(){
    if(ok){if(cur.type==="delete")tx.delete(ref("tasks",cur.taskId));else tx.set(ref("tasks",cur.taskId),cur.after)}
    tx.update(q,{status:ok?"approved":"rejected",decidedAt:Date.now()});
   }),
+  async uploadDoc(file,memberId,cid){const r=St.ref(storage,`committeeDocs/${memberId}/${cid}-${Date.now()}.pdf`);
+   await St.uploadBytes(r,file,{contentType:"application/pdf"});return St.getDownloadURL(r)},
+  removeDoc:url=>url?.includes("firebasestorage")?St.deleteObject(St.ref(storage,url)).catch(()=>{}):0,
+  saveCommittee:c=>F.setDoc(ref("committees",c.id),c),
+  deleteCommittee:id=>F.deleteDoc(ref("committees",id)),
   async removeMember(id){const {tasks,requests}=without(id),b=F.writeBatch(db);
-   b.delete(ref("members",id));
+   b.delete(ref("members",id));S.committees.filter(c=>c.memberId===id).forEach(c=>b.delete(ref("committees",c.id)));
    S.access.filter(a=>a.memberId===id).forEach(a=>b.delete(ref("access",a.email)));
    tasks.forEach(t=>b.set(ref("tasks",t.id),t));
    requests.forEach(r=>b.update(ref("requests",r.id),{status:"rejected",decidedAt:Date.now()}));
@@ -247,6 +309,7 @@ async function firebaseStore(){
    S.tasks.filter(t=>!d.tasks.some(x=>x.id===t.id)).forEach(t=>b.delete(ref("tasks",t.id)));
    d.tasks.forEach(t=>b.set(ref("tasks",t.id),t));
    (d.access||[]).forEach(a=>b.set(ref("access",a.email),a));
+   if(d.committees){S.committees.filter(c=>!d.committees.some(x=>x.id===c.id)).forEach(c=>b.delete(ref("committees",c.id)));d.committees.forEach(c=>b.set(ref("committees",c.id),c))}
    await b.commit();
   }
  };
@@ -502,6 +565,7 @@ function renderPanel(){
 }
 const on=(box,sel,fn)=>box.querySelectorAll(sel).forEach(el=>el.onclick=()=>fn(el));
 
+const cmCmp=(x,y)=>((x.ord??1e9)-(y.ord??1e9))||(y.active-x.active)||(y.from||"").localeCompare(x.from||"");
 function openMember(id){
  openPanel(box=>{
   const m=M(id);if(!m)return false;
@@ -511,10 +575,31 @@ function openMember(id){
    <h2 style="text-align:center">${esc(m.name)}</h2><p>${id===HEAD_ID?"★ ":""}${esc(m.position)}</p></div>
    ${contact("อีเมล",m.email,"mailto","ส่งเมล")}${contact("เบอร์โทรศัพท์",m.phone,"tel","โทร")}
    <h3>งานทั้งหมด (${tasks.length})</h3>${tasks.map(t=>`<div class="card" data-t="${t.id}" style="cursor:pointer">${esc(t.title)}${t.owners.length>1?` <small>ร่วมกัน ${t.owners.length} คน</small>`:""}${pendingFor(t.id)?" <small>⏳ รออนุมัติ</small>":""}</div>`).join("")||"<small>ยังไม่มีงาน</small>"}
-   ${me&&(me===id||isHead())?`<button class="pri" id="add">＋ เพิ่มงาน</button>`:""}`;
+   ${me&&(me===id||isHead())?`<button class="pri" id="add">＋ เพิ่มงาน</button>`:""}
+   ${(()=>{const cs=S.committees.filter(c=>c.memberId===id).sort(cmCmp),can=me&&(me===id||isHead()),today=new Date().toISOString().slice(0,10);
+    const live=cs.filter(c=>c.active).length;
+    return `<h3>คณะกรรมการ / คณะทำงาน (Active ${live} จาก ${cs.length})</h3>`+(can?`<button class="pri" id="addc">＋ เพิ่มคณะกรรมการ/คณะทำงาน</button> `:"")+(me?`<button id="impc">📄 นำเข้าจากคำสั่ง (PDF)</button>`:"")+
+    (cs.length?"":"<p><small>ยังไม่มีรายการ</small></p>")+cs.map((c,ci)=>{
+     const ended=c.until&&/^\d{4}-/.test(c.until)&&c.until<today,doc=safeDoc(c.url);
+     return `<div class="card ord ${c.active?"":"off"}"><div class="ordhead"><b>${esc(c.title)}</b>${can?`<label class="sw" title="สลับสถานะ"><input type="checkbox" data-sw="${esc(c.id)}" ${c.active?"checked":""} aria-label="Active"><i></i><span>${c.active?"Active":"Inactive"}</span></label>`:`<span class="chip ${c.active?"":"soft"}">${c.active?"Active":"Inactive"}</span>`}</div>
+      <div class="row" style="margin:6px 0 0">${c.section?`<span class="chip soft">${esc(c.section)}</span>`:""}<span class="chip">${esc(c.role)}</span></div>
+      <div class="meta">${c.no?`<small>คำสั่งคณะฯ ที่ ${esc(c.no)}${c.issued?" สั่ง ณ "+thDate(c.issued):""}</small>`:""}<small>${c.from?"มีผลตั้งแต่ "+thDate(c.from)+" · ":""}${c.until?(/^\d{4}-/.test(c.until)?"ถึง "+thDate(c.until):esc(c.until)):"ไม่ระบุวันสิ้นสุด"}${ended?" · ครบกำหนดแล้ว":""}</small></div>
+      <div class="row">${doc?`<a class="btn" href="${doc.startsWith("idb:")?"#":esc(doc)}" data-doc="${esc(doc)}" target="_blank" rel="noopener noreferrer">ดูคำสั่งฉบับจริง</a>`:""}${can&&cs.length>1?`<button data-mv="${esc(c.id)}:-1" ${ci?"":"disabled"} aria-label="เลื่อนขึ้น" title="เลื่อนขึ้น">▲</button><button data-mv="${esc(c.id)}:1" ${ci<cs.length-1?"":"disabled"} aria-label="เลื่อนลง" title="เลื่อนลง">▼</button>`:""}${can?`<button data-ec="${esc(c.id)}">แก้ไข</button><button class="bad" data-dc="${esc(c.id)}">ลบ</button>`:""}</div></div>`}).join("")})()}`;
   on(box,"[data-t]",el=>openTask(el.dataset.t));
   on(box,"[data-copy]",el=>navigator.clipboard?.writeText(el.dataset.copy).then(()=>toast("คัดลอกแล้ว"),()=>toast("คัดลอกไม่ได้")));
-  on(box,"#add",()=>openForm(null,id));
+ on(box,"#add",()=>openForm(null,id));
+  on(box,"#addc",()=>openCommitteeForm(null,id));
+  on(box,"#impc",()=>openImport(id));
+  box.querySelectorAll("[data-doc^=\"idb:\"]").forEach(a=>a.onclick=e=>{e.preventDefault();openDoc(a.dataset.doc)});
+  on(box,"[data-mv]",async el=>{const [cid,dir]=el.dataset.mv.split(":"),list=S.committees.filter(c=>c.memberId===id).sort(cmCmp),i=list.findIndex(c=>c.id===cid),j=i+ +dir;
+   if(i<0||j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];
+   box.querySelectorAll("[data-mv]").forEach(b=>b.disabled=true);
+   for(const c of list.map((c,k)=>({...c,ord:k})).filter(c=>S.committees.find(x=>x.id===c.id).ord!==c.ord))await run(store.saveCommittee(c));
+   openMember(id)});
+  on(box,"[data-ec]",el=>openCommitteeForm(el.dataset.ec,id));
+  on(box,"[data-dc]",el=>{const c=S.committees.find(x=>x.id===el.dataset.dc);if(c&&confirm("ลบ \""+c.title+"\" ออกจากรายการของ "+names([id])+"?"))run(store.deleteCommittee(c.id).then(()=>releaseDoc(c.url,[c.id])),"ลบแล้ว")});
+  box.querySelectorAll("[data-sw]").forEach(i=>i.onchange=()=>{const c=S.committees.find(x=>x.id===i.dataset.sw);if(!c)return;
+   i.disabled=true;run(store.saveCommittee({...c,active:i.checked}),i.checked?"เปลี่ยนเป็น Active":"เปลี่ยนเป็น Inactive").then(ok=>{if(!ok){i.checked=c.active;i.disabled=false}})});
  });
  focus={people:[id]};applyFocus();
  const [x,y,rx]=POS[id];ripple(x,y,rx*.55,safeColor(M(id).color));flyTo(x,y,Math.min(1.5,Math.max(.55,Math.min(innerWidth,innerHeight)/(rx*2.4))));
@@ -560,6 +645,48 @@ function openForm(taskId,forMember){
   };
  });
  // ไม่ให้การซิงก์ข้อมูลล้างสิ่งที่กำลังพิมพ์
+ panelFn=null;
+}
+function openCommitteeForm(cid,memberId){
+ const old=cid?S.committees.find(c=>c.id===cid):null;
+ const c=old||{id:"",memberId,title:"",no:"",section:"",role:"กรรมการ",issued:"",from:"",until:"",active:true,url:""};
+ if(!me||(me!==c.memberId&&!isHead())){toast("แก้ไขได้เฉพาะรายการของตนเอง");return}
+ const task=c.until&&!/^\d{4}-/.test(c.until);
+ openPanel(box=>{
+  box.innerHTML=`<h2>${old?"แก้ไข":"เพิ่ม"}คณะกรรมการ / คณะทำงาน</h2><small>ของ ${esc(names([c.memberId]))}</small><form>
+   <label>ชื่อคณะกรรมการ / คณะทำงาน</label><input name="title" required maxlength="300" value="${esc(c.title)}">
+   <label>ฝ่าย (ถ้ามี)</label><input name="section" maxlength="100" value="${esc(c.section)}">
+   <label>ตำแหน่งในคณะ</label><input name="role" required maxlength="100" list="roles" value="${esc(c.role)}"><datalist id="roles"><option>ประธานกรรมการ<option>รองประธานกรรมการ<option>กรรมการ<option>กรรมการและเลขานุการ<option>กรรมการและผู้ช่วยเลขานุการ<option>เลขานุการ<option>ผู้ช่วยเลขานุการ<option>คณะทำงาน<option>คณะทำงานและเลขานุการ<option>ที่ปรึกษา</datalist>
+   <label>เลขที่คำสั่ง (เช่น 083/2569)</label><input name="no" maxlength="30" value="${esc(c.no)}">
+   <label>วันที่สั่ง</label><input name="issued" type="date" value="${esc(/^\d{4}-/.test(c.issued)?c.issued:"")}">
+   <label>มีผลตั้งแต่</label><input name="from" type="date" value="${esc(/^\d{4}-/.test(c.from)?c.from:"")}">
+   <label>วันสิ้นสุด (เว้นว่างถ้าคำสั่งไม่ระบุ)</label><input name="until" type="date" value="${esc(/^\d{4}-/.test(c.until)?c.until:"")}">
+   <label class="pick"><input type="checkbox" name="task" ${task?"checked":""}>จนกว่าภารกิจเสร็จสิ้น</label>
+   <label>ไฟล์คำสั่ง (PDF ไม่เกิน 10 MB)</label>
+   ${c.url?`<div class="card" style="margin:0 0 6px"><small>${c.url.startsWith("docs/")?"มีไฟล์ในระบบแล้ว":c.url.startsWith("idb:")?"มีไฟล์ที่อัปโหลดแล้ว":"มีลิงก์เอกสารแล้ว"}</small> <label class="pick" style="display:inline-flex"><input type="checkbox" name="rmdoc">ลบไฟล์/ลิงก์นี้</label></div>`:""}
+   <input name="file" type="file" accept="application/pdf,.pdf">
+   <label>หรือใส่ลิงก์เอกสาร (http/https)</label><input name="link" value="${/^https?:/i.test(c.url)?esc(c.url):""}" placeholder="https://...">
+   <label class="pick"><input type="checkbox" name="active" ${c.active?"checked":""}>Active (ยังปฏิบัติหน้าที่อยู่)</label>
+   <div class="row"><button class="pri">บันทึก</button><button type="button" id="cx">ยกเลิก</button></div></form>`;
+  on(box,"#cx",()=>openMember(c.memberId));
+  box.querySelector("form").onsubmit=async e=>{e.preventDefault();
+   const fd=new FormData(e.target),d=Object.fromEntries(fd),file=fd.get("file"),link=d.link.trim();
+   let url=d.rmdoc?"":c.url;if(link&&link!==c.url)url=link;if(!link&&/^https?:/i.test(url)&&!d.rmdoc&&c.url===url)url="";
+   if(!d.title.trim()||!d.role.trim())return toast("กรุณาใส่ชื่อคณะและตำแหน่ง");
+   if(link&&!/^https?:\/\/\S+$/i.test(link))return toast("ลิงก์ต้องขึ้นต้นด้วย http:// หรือ https://");
+   if(file?.size){if(!(file.type==="application/pdf"||/\.pdf$/i.test(file.name)))return toast("อัปโหลดได้เฉพาะไฟล์ PDF");if(file.size>MAXPDF)return toast("ไฟล์ใหญ่เกิน 10 MB");}
+   if(d.until&&d.from&&d.until<d.from)return toast("วันสิ้นสุดต้องไม่ก่อนวันที่มีผล");
+   const rec={id:c.id||"c"+uid(),memberId:c.memberId,title:d.title.trim(),no:d.no.trim(),section:d.section.trim(),role:d.role.trim(),issued:d.issued||"",from:d.from||"",until:d.task?"จนกว่าภารกิจเสร็จสิ้น":(d.until||""),active:!!d.active,url,...(c.ord!=null?{ord:c.ord}:{})};
+   const btn=e.target.querySelector("button.pri");btn.disabled=true;
+   let up=null;
+   try{if(file?.size){toast("กำลังอัปโหลดไฟล์...");up=await store.uploadDoc(file,c.memberId,rec.id);rec.url=up}}
+   catch(x){btn.disabled=false;return toast("อัปโหลดไม่สำเร็จ: "+(x.code||x.message))}
+   if(await run(store.saveCommittee(rec),"บันทึกแล้ว")){
+    if(old&&old.url!==rec.url)releaseDoc(old.url,[old.id]); // ลบไฟล์เก่าที่ถูกแทนที่
+    openMember(c.memberId);
+   }else{btn.disabled=false;if(up)store.removeDoc(up)}
+  };
+ });
  panelFn=null;
 }
 const TYPE={add:"เพิ่มงาน",edit:"แก้ไขงาน",move:"ย้ายผู้รับผิดชอบ",delete:"ขอลบงาน"};
@@ -635,13 +762,14 @@ function openControl(show){openPanel(box=>{
   input.value="";
  });
  on(box,"#png",exportPNG);
- on(box,"#exp",()=>download(URL.createObjectURL(new Blob([JSON.stringify({members:S.members,tasks:S.tasks,access:S.access},null,2)],{type:"application/json"})),"edu-team.json"));
+ on(box,"#exp",()=>download(URL.createObjectURL(new Blob([JSON.stringify({members:S.members,tasks:S.tasks,access:S.access,committees:S.committees},null,2)],{type:"application/json"})),"edu-team.json"));
  const file=box.querySelector("#file");on(box,"#imp",()=>file.click());
  file.onchange=async()=>{try{
   const d=JSON.parse(await file.files[0].text());
   const ids=new Set(d.members.map(m=>m.id));
   if(ids.size!==d.members.length||!ids.has(HEAD_ID)||!d.members.every(m=>/^[\w-]+$/.test(m.id)&&typeof m.name==="string")||
      !d.tasks.every(t=>/^[\w-]+$/.test(t.id)&&typeof t.title==="string"&&t.owners?.length>=1&&new Set(t.owners).size===t.owners.length&&t.owners.every(o=>ids.has(o))))throw 0;
+  if(d.committees&&!(Array.isArray(d.committees)&&d.committees.every(c=>/^[\w-]+$/.test(c.id)&&ids.has(c.memberId)&&typeof c.title==="string"&&typeof c.role==="string")))throw 0;
   if(!confirm("แทนที่ข้อมูลปัจจุบันด้วยไฟล์นี้?"))return;
   await run(store.importAll(d),"นำเข้าแล้ว");openControl();
  }catch{toast("ไฟล์ JSON ไม่ถูกต้อง")}};
@@ -687,6 +815,122 @@ async function exportPNG(){
  const c=document.createElement("canvas");c.width=W*2;c.height=H*2;c.getContext("2d").drawImage(img,0,0);
  c.toBlob(b=>download(URL.createObjectURL(b),"edu-team.png"));
 }
+
+/* ====== นำเข้าจากคำสั่ง PDF: อ่านข้อความในไฟล์ด้วยกฎ แล้วให้ตรวจทานก่อนบันทึก ====== */
+const releaseDoc=(url,except)=>{if(url&&!S.committees.some(c=>c.url===url&&!except.includes(c.id)))store.removeDoc(url)};
+const MONTHS=["มกราคม","กุมภาพันธ์","มีนาคม","เมษายน","พฤษภาคม","มิถุนายน","กรกฎาคม","สิงหาคม","กันยายน","ตุลาคม","พฤศจิกายน","ธันวาคม"];
+const ROLES=["รองประธานคณะทำงาน","ประธานคณะทำงาน","คณะทำงานและผู้ช่วยเลขานุการ","คณะทำงานและเลขานุการ","กรรมการและผู้ช่วยเลขานุการ","กรรมการและเลขานุการ","รองประธานกรรมการ","ประธานกรรมการ","ผู้ช่วยเลขานุการ","เลขานุการ","คณะทำงาน","กรรมการ","ที่ปรึกษา"];
+const strip=t=>t.replace(/[\s\u200b]/g,"");
+const THD="๐๑๒๓๔๕๖๗๘๙",arab=t=>t.replace(/[๐-๙]/g,d=>THD.indexOf(d));
+function loadPdfJs(){return window.pdfjsLib?Promise.resolve(window.pdfjsLib):new Promise((ok,no)=>{const e=document.createElement("script");
+ e.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+ e.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";ok(pdfjsLib)};e.onerror=no;document.head.appendChild(e)})}
+async function pdfLines(file){
+ const lib=await loadPdfJs(),pdf=await lib.getDocument({data:await file.arrayBuffer()}).promise,lines=[];
+ for(let p=1;p<=pdf.numPages;p++){const tc=await (await pdf.getPage(p)).getTextContent(),rows=[];
+  for(const it of tc.items){if(!it.str)continue;const y=it.transform[5];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r)rows.push(r={y,items:[]});r.items.push([it.transform[4],it.str])}
+  rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.items.sort((a,b)=>a[0]-b[0]).map(i=>i[1]).join(" ").replace(/\s+/g," ").trim()))}
+ return lines.filter(Boolean);
+}
+function parseOrder(lines){
+ const fixG=t=>/(กำร|ฝ่ำย|ำน|ศำสตร์|ภำษ)/.test(t)?t.replace(/([ก-ฮ])\s+ำ/g,"$1\u0001").replace(/ำ/g,"า").replace(/\u0001/g,"ำ"):t;
+ const L=lines.map(l=>arab(fixG(l).normalize("NFC").replace(/\u0E4D\s?\u0E32/g,"\u0E33"))),T_=strip(L.join(""));
+ const iso=m=>{if(!m)return "";const mo=MONTHS.indexOf(m[2]);let y=+m[3];if(mo<0)return "";if(y>2400)y-=543;return `${y}-${String(mo+1).padStart(2,"0")}-${m[1].padStart(2,"0")}`};
+ const D="(\\d{1,2})([\u0E00-\u0E7F]+?)(?:พ\\.ศ\\.?)?(\\d{4})";
+ const dateAt=pre=>iso(T_.match(new RegExp(pre+D)));
+ const no=(T_.match(/ที่(\d{1,4})\/(\d{4})/)||[]).slice(1).map((x,i)=>i?x:x.padStart(3,"0")).join("/");
+ const issued=dateAt("สั่งณวันที่"),startsNow=/ทั้งนี้ตั้งแต่บัดนี้/.test(T_);
+ const from=dateAt("ทั้งนี้ตั้งแต่(?:วันที่)?")||issued;
+ const until=/จนกว่าภารกิจเสร็จสิ้น/.test(T_)?"จนกว่าภารกิจเสร็จสิ้น":dateAt("ทั้งนี้ตั้งแต่.{0,40}?ถึง(?:วันที่)?");
+ let ti=L.findIndex(l=>l.startsWith("เรื่อง")),title="",i=Math.max(ti,0);
+ if(ti>=0){const t=[];for(;i<L.length;i++){if(i>ti&&(/^-{3,}/.test(L[i])||/^(ด้วย|เพื่อ|ตามที่|อาศัย|ตาม|ฉะนั้น)/.test(strip(L[i]))))break;t.push(L[i])}
+  title=t.join(" ").replace(/^เรื่อง\s*/,"").replace(/^แต่งตั้ง\s*/,"").replace(/(\d)\s+(\d)/g,"$1$2").replace(/\s+/g," ").trim()}
+ return {no,title,issued,from,until,startsNow,start:i,L};
+}
+function parseMembers(p){
+ const out=[];let section="";
+ const cand=S.members.filter(m=>!/ยังไม่ระบุ/.test(m.name)).map(m=>{const parts=m.name.trim().split(/\s+/),sur=strip(parts.length>1?parts[parts.length-1]:parts[0]),first=strip((parts[0]||"").replace(/^(นางสาว|นาง|นาย)/,""));return {m,sur,first}});
+ for(let k=p.start;k<p.L.length;k++){
+  const raw=p.L[k],t=strip(raw),role=ROLES.find(r=>t.endsWith(r));
+  if(!role){
+   if(t.length<70&&/^(\d+(\.\d+)*[.)]?)?(คณะกรรมการ|กรรมการฝ่าย|คณะอนุกรรมการ|คณะทำงานฝ่าย)/.test(t)&&!/ซึ่ง|ดังนี้|ต่อไปนี้|มีหน้าที่|ให้|เพื่อ|ตาม|ดังกล่าว/.test(t))
+    section=t.replace(/^(\d+(\.\d+)*[.)]?)/,"").replace(/^(คณะ)?(อนุ)?กรรมการ/,"").replace(/^คณะทำงาน/,"");
+   continue;
+  }
+  const np=t.replace(/^\d+(\.\d+)*[.)]?/,"").slice(0,-role.length),hit=cand.find(c=>c.sur&&np.includes(c.sur));
+  if(np.length<4)continue;
+  out.push({raw:np,section,role,memberId:hit?.m.id||null,spell:hit?!np.includes(hit.first):false});
+ }
+ return out;
+}
+function openImport(forId){
+ openPanel(box=>{
+  box.innerHTML=`<h2>นำเข้าจากคำสั่ง (PDF)</h2><p><small>ระบบอ่านข้อความในไฟล์ ดึงชื่อคณะ วันที่ และตำแหน่งของบุคลากรในฝ่าย แล้วให้คุณตรวจทานก่อนบันทึก ใช้กับไฟล์ที่เลือกข้อความได้ (ไม่ใช่รูปสแกน)</small></p>
+   <input type="file" id="pf" accept="application/pdf,.pdf"><div id="out"></div>`;
+  const out=box.querySelector("#out");
+  box.querySelector("#pf").onchange=async e=>{
+   const file=e.target.files[0];if(!file)return;
+   if(file.size>MAXPDF){out.innerHTML="<p class='bad'>ไฟล์ใหญ่เกิน 10 MB</p>";return}
+   out.innerHTML="<p><small>กำลังอ่านไฟล์...</small></p>";
+   let lines;try{lines=await pdfLines(file)}catch{out.innerHTML="<p>อ่านไฟล์ไม่ได้ (อาจโหลดตัวอ่าน PDF ไม่สำเร็จ หรือไฟล์เสีย) ลองเพิ่มด้วยตนเองแทน</p><button id=\"man\" class=\"pri\">เพิ่มด้วยตนเอง</button>";on(out,"#man",()=>openCommitteeForm(null,forId));return}
+   if(lines.join("").length<80){out.innerHTML="<p>ไฟล์นี้น่าจะเป็นภาพสแกน ระบบอ่านข้อความไม่ได้ กรุณาเพิ่มด้วยตนเอง (แนบไฟล์ได้ในฟอร์ม)</p><button id=\"man\" class=\"pri\">เพิ่มด้วยตนเอง</button>";on(out,"#man",()=>openCommitteeForm(null,forId));return}
+   const p=parseOrder(lines),rows=parseMembers(p),mine=rows.filter(r=>r.memberId),other=rows.length-mine.length;
+   const dup=r=>S.committees.some(c=>c.memberId===r.memberId&&c.no&&c.no===p.no&&c.role===r.role&&c.section===r.section);
+   const allowed=r=>isHead()||r.memberId===me;
+   const task=p.until&&!/^\d{4}-/.test(p.until);
+   out.innerHTML=`<h3>ตรวจทานข้อมูลที่อ่านได้</h3>
+    <label>ชื่อคณะกรรมการ / คณะทำงาน</label><textarea id="t" rows="3">${esc(p.title)}</textarea>
+    <label>เลขที่คำสั่ง</label><input id="n" value="${esc(p.no)}"><label>วันที่สั่ง</label><input id="i" type="date" value="${esc(p.issued)}">
+    <label>มีผลตั้งแต่</label><input id="f" type="date" value="${esc(p.from)}">${p.startsNow?"<small>คำสั่งระบุ \"ตั้งแต่บัดนี้\" ใช้วันที่สั่ง</small>":""}
+    <label>วันสิ้นสุด (เว้นว่างถ้าไม่ระบุ)</label><input id="u" type="date" value="${esc(/^\d{4}-/.test(p.until)?p.until:"")}"><label class="pick"><input type="checkbox" id="ut" ${task?"checked":""}>จนกว่าภารกิจเสร็จสิ้น</label>
+    <h3>บุคลากรในฝ่ายที่พบในคำสั่ง (${mine.length})</h3>
+    ${mine.map((r,k)=>{const ok=allowed(r)&&!dup(r);return `<div class="card"><label class="pick" style="padding:0"><input type="checkbox" data-k="${k}" ${ok?"checked":""} ${allowed(r)?"":"disabled"}><b>${esc(names([r.memberId]))}</b></label>
+     <div class="row"><input data-s="${k}" value="${esc(r.section)}" placeholder="ฝ่าย (ถ้ามี)" style="flex:1;min-width:120px"><input data-r="${k}" value="${esc(r.role)}" style="flex:1;min-width:120px"></div>
+     ${dup(r)?"<small>มีรายการนี้อยู่แล้ว จึงไม่เลือกให้</small>":""}${allowed(r)?"":"<small>บันทึกได้เฉพาะรายการของตนเอง</small>"}${r.spell?`<small>ชื่อในคำสั่งสะกดต่างจากในระบบ: ${esc(r.raw)}</small>`:""}</div>`}).join("")||"<p><small>ไม่พบชื่อบุคลากรในฝ่ายในคำสั่งนี้</small></p>"}
+    <small>ชื่ออื่นในคำสั่งที่ไม่ใช่บุคลากรในฝ่าย: ${other} รายการ (ไม่นำเข้า)</small>
+    <div class="row"><button class="pri" id="go" ${mine.length?"":"disabled"}>บันทึกที่เลือก</button><button id="cx2">ยกเลิก</button></div>`;
+   on(out,"#cx2",()=>openMember(forId));
+   on(out,"#go",async()=>{
+    const pick=[...out.querySelectorAll("[data-k]:checked")].map(c=>+c.dataset.k);
+    if(!pick.length)return toast("ยังไม่ได้เลือกรายการ");
+    const title=out.querySelector("#t").value.trim();if(!title)return toast("กรุณาใส่ชื่อคณะ");
+    const g=id=>out.querySelector(id),from=g("#f").value,until=g("#ut").checked?"จนกว่าภารกิจเสร็จสิ้น":g("#u").value;
+    if(until&&/^\d{4}-/.test(until)&&from&&until<from)return toast("วันสิ้นสุดต้องไม่ก่อนวันที่มีผล");
+    const btn=g("#go");btn.disabled=true;let url="";
+    try{toast("กำลังอัปโหลดไฟล์...");url=await store.uploadDoc(file,me,"imp"+uid())}catch(x){btn.disabled=false;return toast("อัปโหลดไม่สำเร็จ: "+(x.code||x.message))}
+    let n=0;
+    for(const k of pick){const r=mine[k],role=out.querySelector(`[data-r="${k}"]`).value.trim();if(!role)continue;
+     const ok=await run(store.saveCommittee({id:"c"+uid(),memberId:r.memberId,title,no:g("#n").value.trim(),section:out.querySelector(`[data-s="${k}"]`).value.trim(),role,issued:g("#i").value,from,until,active:true,url}));if(ok)n++}
+    if(!n)store.removeDoc(url);
+    toast(`บันทึกแล้ว ${n} รายการ`);openMember(forId);
+   });
+  };
+ });
+ panelFn=null;
+}
+
+/* ====== ส่งออก Excel ====== */
+function loadXLSX(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,no)=>{const e=document.createElement("script");e.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";e.onload=()=>ok(window.XLSX);e.onerror=no;document.head.appendChild(e)})}
+async function exportExcel(){
+ const dt=iso=>/^\d{4}-/.test(iso||"")?thDate(iso):(iso||""),abs=u=>{try{return u?new URL(u,location.href).href:""}catch{return u}};
+ const order=id=>S.members.findIndex(m=>m.id===id);
+ const rows=[...S.committees].sort((a,b)=>order(a.memberId)-order(b.memberId)||cmCmp(a,b)).map((c,i)=>{const m=M(c.memberId);
+  return {"ลำดับ":i+1,"ชื่อ-นามสกุล":m?.name||c.memberId,"งานหลัก":m?.position||"","ชื่อคณะกรรมการ/คณะทำงาน":c.title,"ฝ่าย":c.section,"ตำแหน่งในคณะ":c.role,"สถานะ":c.active?"Active":"Inactive","เลขที่คำสั่ง":c.no,"วันที่สั่ง":dt(c.issued),"มีผลตั้งแต่":dt(c.from),"วันสิ้นสุด":c.until?dt(c.until):"ไม่ระบุ","ลิงก์เอกสาร":abs(safeDoc(c.url))}});
+ const sum=S.members.map(m=>{const l=S.committees.filter(c=>c.memberId===m.id);return {"ชื่อ-นามสกุล":m.name,"งานหลัก":m.position,"Active":l.filter(c=>c.active).length,"Inactive":l.filter(c=>!c.active).length,"รวม":l.length}});
+ const stamp=new Date().toISOString().slice(0,10).replaceAll("-","");
+ try{
+  const X=await loadXLSX(),wb=X.utils.book_new(),w1=X.utils.json_to_sheet(rows),w2=X.utils.json_to_sheet(sum);
+  w1["!cols"]=[6,32,30,60,22,26,10,12,14,14,20,40].map(wch=>({wch}));w2["!cols"]=[32,30,8,10,8].map(wch=>({wch}));
+  w1["!autofilter"]={ref:w1["!ref"]};w1["!freeze"]={ySplit:1};
+  X.utils.book_append_sheet(wb,w1,"คณะกรรมการ-คณะทำงาน");X.utils.book_append_sheet(wb,w2,"สรุปรายคน");
+  X.writeFile(wb,`committees-${stamp}.xlsx`);toast("ส่งออก Excel แล้ว");
+ }catch{ // ไม่มีอินเทอร์เน็ต: ส่งออก CSV ที่ Excel เปิดได้
+  const q=v=>'"'+String(v??"").replaceAll('"','""')+'"',h=Object.keys(rows[0]||{});
+  download(URL.createObjectURL(new Blob(["\ufeff"+[h.map(q).join(","),...rows.map(r=>h.map(k=>q(r[k])).join(","))].join("\r\n")],{type:"text/csv"})),`committees-${stamp}.csv`);
+  toast("โหลดตัวสร้าง Excel ไม่ได้ จึงส่งออกเป็น CSV แทน");
+ }
+}
+$("#xls").onclick=exportExcel;
 
 /* ====== Fuzzy search ภาษาไทย ====== */
 const SIM={ศ:"ส",ษ:"ส",ซ:"ส",ณ:"น",ญ:"ย",ฎ:"ด",ฏ:"ต",ฐ:"ท",ฑ:"ท",ฒ:"ท",ธ:"ท",ถ:"ท",ภ:"พ",ผ:"พ",ฆ:"ค",ข:"ค",ฌ:"ช",ฬ:"ล",ใ:"ไ",ฮ:"ห"};
